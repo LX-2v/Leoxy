@@ -19,20 +19,25 @@ import (
 
 const targetCooldown = 10 * time.Second
 
+type targetID struct {
+	scheme string
+	host   string
+}
+
 type targetHealth struct {
 	mutex     sync.Mutex
-	downUntil map[string]time.Time
+	downUntil map[targetID]time.Time
 }
 
 func newTargetHealth() *targetHealth {
-	return &targetHealth{downUntil: make(map[string]time.Time)}
+	return &targetHealth{downUntil: make(map[targetID]time.Time)}
 }
 
-func targetKey(target *url.URL) string {
-	return target.Scheme + "://" + target.Host
+func targetKey(target *url.URL) targetID {
+	return targetID{scheme: target.Scheme, host: target.Host}
 }
 
-func (h *targetHealth) isDown(key string) bool {
+func (h *targetHealth) isDown(key targetID) bool {
 	if h == nil {
 		return false
 	}
@@ -49,7 +54,7 @@ func (h *targetHealth) isDown(key string) bool {
 	return true
 }
 
-func (h *targetHealth) markDown(key string) {
+func (h *targetHealth) markDown(key targetID) {
 	if h == nil {
 		return
 	}
@@ -60,16 +65,26 @@ func (h *targetHealth) markDown(key string) {
 
 func pickTarget(targets []*url.URL, counter *uint64, health *targetHealth) *url.URL {
 	n := atomic.AddUint64(counter, 1) - 1
-	healthy := make([]*url.URL, 0, len(targets))
+	healthy := uint64(0)
 	for _, target := range targets {
 		if !health.isDown(targetKey(target)) {
-			healthy = append(healthy, target)
+			healthy++
 		}
 	}
-	if len(healthy) == 0 {
+	if healthy == 0 {
 		return targets[n%uint64(len(targets))]
 	}
-	return healthy[n%uint64(len(healthy))]
+	skip := n % healthy
+	for _, target := range targets {
+		if health.isDown(targetKey(target)) {
+			continue
+		}
+		if skip == 0 {
+			return target
+		}
+		skip--
+	}
+	return targets[n%uint64(len(targets))]
 }
 
 func LoadBalancedProxyHandler(prefix string, targets []*url.URL, forwardIP bool, trustedProxyCIDRs ...[]*net.IPNet) http.HandlerFunc {
@@ -83,7 +98,8 @@ func NewLoadBalancedProxy(targets []*url.URL, forwardIP bool, trustedProxyCIDRs 
 	}
 	health := newTargetHealth()
 	proxy := &httputil.ReverseProxy{
-		Transport: loadBalancedTransport{targets: targets, base: shared.ProxyTransport, health: health},
+		Transport:  loadBalancedTransport{targets: targets, base: shared.ProxyTransport, health: health},
+		BufferPool: sharedBufferPool,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if errors.Is(err, context.Canceled) {
 				return
