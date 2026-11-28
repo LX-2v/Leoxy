@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func TestRequestLoggerWritesRequestLog(t *testing.T) {
@@ -189,5 +191,108 @@ func closeRequestLoggerForTest(t *testing.T, handler http.Handler) {
 	t.Helper()
 	if err := CloseRequestLogger(handler); err != nil {
 		t.Fatalf("close request logger: %v", err)
+	}
+}
+func TestRequestLoggerDoesNotBlockWhenQueueIsFull(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	handler := RequestLogger(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(func() { _ = CloseRequestLogger(handler) })
+
+	logger := handler.(*requestLoggerHandler).logger
+	logger.mutex.Lock()
+	for len(logger.entries) < cap(logger.entries) {
+		logger.entries <- logEntryRecord{method: http.MethodGet, path: "/fill", status: http.StatusOK}
+	}
+	logger.mutex.Unlock()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 100; i++ {
+			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
+		}
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("request path blocked on a full log queue")
+	}
+}
+
+func TestRequestLoggerFlushesBufferedEntriesOnClose(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	handler := RequestLogger(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	const total = 50
+	for i := 0; i < total; i++ {
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/flush", nil))
+	}
+	closeRequestLoggerForTest(t, handler)
+
+	data, err := os.ReadFile("leoxy/log/request.log")
+	if err != nil {
+		t.Fatalf("read request log: %v", err)
+	}
+	if got := strings.Count(string(data), "GET /flush"); got != total {
+		t.Fatalf("logged %d entries, want %d", got, total)
+	}
+}
+
+func TestRequestLoggerConcurrentRequests(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	handler := RequestLogger(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	var wait sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			for j := 0; j < 50; j++ {
+				handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/c", nil))
+			}
+		}()
+	}
+	wait.Wait()
+	closeRequestLoggerForTest(t, handler)
+
+	data, err := os.ReadFile("leoxy/log/request.log")
+	if err != nil {
+		t.Fatalf("read request log: %v", err)
+	}
+	if got := strings.Count(string(data), "GET /c"); got != 1000 {
+		t.Fatalf("logged %d entries, want 1000", got)
+	}
+}
+
+func TestRequestLoggerIgnoresRequestsAfterClose(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	handler := RequestLogger(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	closeRequestLoggerForTest(t, handler)
+
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/late", nil))
+}
+
+func TestFormatEntryMarksErrors(t *testing.T) {
+	data := formatEntry(logEntryRecord{method: http.MethodGet, path: "/bad", requestID: "id1", status: http.StatusBadGateway, duration: 1500 * time.Millisecond})
+
+	var entry map[string]interface{}
+	if err := json.Unmarshal([]byte(data), &entry); err != nil {
+		t.Fatal(err)
+	}
+	if entry["error"] != true || entry["status"] != float64(http.StatusBadGateway) || entry["duration_ms"] != float64(1500) {
+		t.Fatalf("unexpected entry: %v", entry)
 	}
 }
