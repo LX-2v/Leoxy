@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1.7
 # Enable modern Dockerfile features such as cache mounts.
-# Set the Go toolchain and runtime base image versions.
+# Set the Go toolchain version used by the builder stage.
 ARG GO_VERSION=1.27.4
 
-# Build on the requested target platform using a platform-native Go builder.
+# Build on the host platform and cross-compile for the target platform.
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS builder
 
 # Accept the target platform and application version from BuildKit.
@@ -25,14 +25,14 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 # Copy the application source after dependency resolution.
 COPY app/ ./
 
-# Compile the CLI for the requested platform and embed its release version.
+# Compile the CLI for the target platform and embed the release version.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w -X main.version=v${LEOXY_VERSION}" -o /out/leoxy ./cli
 
 
-# Start a small Debian runtime image without BusyBox.
+# Use a small Debian runtime image without the Go toolchain.
 FROM debian:bookworm-slim
 
 # Add release and source metadata to the resulting image.
@@ -51,9 +51,12 @@ LABEL org.opencontainers.image.title="leoxy" \
 # Listen on all container interfaces and use HTTP port 80 by default.
 ENV LEOXY_HOST=0.0.0.0 PORT=80
 
-# Install trusted certificates and the health-check client, create an unprivileged account, and prepare writable directories.
+# Patch installed packages (pam, libzstd), install the certificate store and
+# health-check client, create an unprivileged account, and prepare writable directories.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates wget \
+    && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 leoxy \
     && useradd --system --uid 10001 --gid leoxy --no-create-home leoxy \
