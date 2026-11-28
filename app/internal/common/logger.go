@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -129,7 +128,6 @@ type logEntryRecord struct {
 
 type requestLogger struct {
 	mutex    sync.RWMutex
-	request  logFile
 	failed   logFile
 	entries  chan logEntryRecord
 	done     chan struct{}
@@ -138,10 +136,9 @@ type requestLogger struct {
 }
 
 type requestLoggerHandler struct {
-	next      http.Handler
-	logger    *requestLogger
-	trusted   []*net.IPNet
-	skipPaths []string
+	next    http.Handler
+	logger  *requestLogger
+	trusted []*net.IPNet
 }
 
 func (h *requestLoggerHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -160,7 +157,7 @@ func (h *requestLoggerHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	if status == 0 {
 		status = http.StatusOK
 	}
-	if status < http.StatusBadRequest && skipLogging(r.URL.Path, h.skipPaths) {
+	if status < http.StatusBadRequest {
 		return
 	}
 	h.logger.write(logEntryRecord{
@@ -171,36 +168,6 @@ func (h *requestLoggerHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		status:    status,
 		duration:  time.Since(start),
 	})
-}
-
-func skipLogging(value string, prefixes []string) bool {
-	if len(prefixes) == 0 {
-		return false
-	}
-	cleaned := path.Clean(value)
-	for _, prefix := range prefixes {
-		if cleaned == prefix || strings.HasPrefix(cleaned, prefix+"/") {
-			return true
-		}
-	}
-	return false
-}
-
-func normalizeSkipPaths(values []string) []string {
-	result := make([]string, 0, len(values))
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" {
-			continue
-		}
-		if !strings.HasPrefix(value, "/") {
-			value = "/" + value
-		}
-		if cleaned := path.Clean(value); cleaned != "/" {
-			result = append(result, cleaned)
-		}
-	}
-	return result
 }
 
 func (h *requestLoggerHandler) Close() error {
@@ -231,20 +198,19 @@ func RequestLoggerTrusted(next http.Handler, trusted []*net.IPNet) http.Handler 
 	return RequestLoggerWithSkip(next, trusted, nil)
 }
 
-func RequestLoggerWithSkip(next http.Handler, trusted []*net.IPNet, skipPaths []string) http.Handler {
+func RequestLoggerWithSkip(next http.Handler, trusted []*net.IPNet, _ []string) http.Handler {
 	dir := "leoxy/log"
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		log.Fatal(err)
 	}
 	logger := &requestLogger{
-		request: logFile{path: filepath.Join(dir, "request.log")},
 		failed:  logFile{path: filepath.Join(dir, "error.log")},
 		entries: make(chan logEntryRecord, logQueueSize),
 		done:    make(chan struct{}),
 	}
 	go logger.writeLoop()
 
-	return &requestLoggerHandler{next: next, logger: logger, trusted: trusted, skipPaths: normalizeSkipPaths(skipPaths)}
+	return &requestLoggerHandler{next: next, logger: logger, trusted: trusted}
 }
 
 func formatEntry(record logEntryRecord) string {
@@ -280,17 +246,12 @@ func (logger *requestLogger) write(record logEntryRecord) {
 
 func (logger *requestLogger) writeLoop() {
 	for record := range logger.entries {
-		message := formatEntry(record)
-		logger.request.write(message)
-		if record.status >= http.StatusBadRequest {
-			logger.failed.write(message)
-		}
+		logger.failed.write(formatEntry(record))
 		if len(logger.entries) == 0 {
-			logger.request.flush()
 			logger.failed.flush()
 		}
 	}
-	logger.closeErr = errors.Join(logger.request.close(), logger.failed.close())
+	logger.closeErr = logger.failed.close()
 	close(logger.done)
 }
 
