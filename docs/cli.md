@@ -16,7 +16,7 @@ On Windows, build `leoxy.exe`:
 go build -o leoxy.exe ./app/cli
 ```
 
-Run the commands from the directory containing the `leoxy/` configuration directory. The configuration is read from `leoxy/config.yaml` relative to the current working directory. If it does not exist, Leoxy creates a default configuration.
+Run the commands from the directory containing the `leoxy/` configuration directory. The configuration is read from `leoxy/leoxy_config.yaml` relative to the current working directory. If it does not exist, Leoxy creates a default configuration.
 
 ## Commands
 
@@ -74,7 +74,7 @@ Use `-h` instead of `--help` for the short flag.
 
 ## Configuration and environment
 
-Configure the listener and upstreams in `leoxy/config.yaml`. See [the configuration guide](../README.md#configuration) for the available YAML settings and security options.
+Configure the listener and upstreams in `leoxy/leoxy_config.yaml`. See [the configuration guide](../README.md#configuration) for the available YAML settings and security options.
 
 `PORT` overrides `server.port`. The `RATE_LIMIT`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `API_KEYS`, and `REDIS_PASSWORD` environment variables override their corresponding global security settings. Keep credentials in the environment rather than committing them to the YAML file.
 

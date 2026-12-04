@@ -21,7 +21,7 @@ cd "$ROOT" || exit 1
 
 go build -o "$WORK/leoxy-bin" ./app/cli || exit 1
 mkdir -p "$WORK/leoxy"
-cp script/test/config.e2e.yaml "$WORK/leoxy/config.yaml"
+cp script/test/config.e2e.yaml "$WORK/leoxy/leoxy_config.yaml"
 
 python3 script/test/upstream.sh &
 PIDS+=("$!")
@@ -58,7 +58,7 @@ kill "${PIDS[1]}" 2>/dev/null || true
 wait "${PIDS[1]}" 2>/dev/null || true
 PIDS=("${PIDS[0]}")
 
-( cd "$WORK" && env API_KEYS="$KEY" ./leoxy-bin --config "$WORK/leoxy/config.yaml" --data-dir "$WORK" start ) || exit 1
+( cd "$WORK" && env API_KEYS="$KEY" ./leoxy-bin --config "$WORK/leoxy/leoxy_config.yaml" --data-dir "$WORK" start ) || exit 1
 
 ready=0
 for _ in $(seq 40); do
@@ -77,7 +77,7 @@ fi
 curl -sS -o "$WORK/slow-response" -w '%{http_code}' --max-time 10 -H "X-API-Key: $KEY" http://127.0.0.1:80/slow >"$WORK/slow-status" &
 request_pid=$!
 sleep 0.5
-( cd "$WORK" && ./leoxy-bin --config "$WORK/leoxy/config.yaml" --data-dir "$WORK" stop ) || exit 1
+( cd "$WORK" && ./leoxy-bin --config "$WORK/leoxy/leoxy_config.yaml" --data-dir "$WORK" stop ) || exit 1
 wait "$request_pid" || exit 1
 
 if [ "$(cat "$WORK/slow-status")" != "200" ]; then

@@ -5,7 +5,7 @@ labels: ["bug", "needs-triage"]
 body:
   - type: markdown
     attributes:
-      value: Redact jwt_secret, api_keys, redis_password, and private upstream URLs before pasting anything. Vulnerabilities go through SECURITY.md, not this form.
+      value: Redact jwt_secret, api_keys, redis_password, and private upstream URLs before pasting anything. Vulnerabilities go through security.md, not this form.
   - type: input
     id: version
     attributes:
@@ -66,7 +66,7 @@ body:
     id: config
     attributes:
       label: Configuration
-      description: Relevant part of leoxy/config.yaml, redacted, plus env overrides in use (PORT, RATE_LIMIT, LEOXY_HOST, ...)
+      description: Relevant part of leoxy/leoxy_config.yaml, redacted, plus env overrides in use (PORT, RATE_LIMIT, LEOXY_HOST, ...)
       render: yaml
     validations:
       required: true
