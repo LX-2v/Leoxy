@@ -66,7 +66,7 @@ body:
     id: config
     attributes:
       label: Configuration
-      description: Relevant part of leoxy/config.yaml, redacted, plus env overrides in use (PORT, RATE_LIMIT, LEOXY_HOST, ...)
+      description: Relevant part of leoxy/leoxy_config.yaml, redacted, plus env overrides in use (PORT, RATE_LIMIT, LEOXY_HOST, ...)
       render: yaml
     validations:
       required: true

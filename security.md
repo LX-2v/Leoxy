@@ -13,7 +13,7 @@ If that is unavailable, email elrefai99@gmail.com.
 
 Include:
 - Leoxy version (`leoxy version`) and deployment method
-- Redacted `leoxy/config.yaml`
+- Redacted `leoxy/leoxy_config.yaml`
 - Steps to reproduce and observed impact
 
 Redact `jwt_secret`, `api_keys`, `redis_password`, and private upstream URLs.

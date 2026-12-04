@@ -37,7 +37,7 @@ make run
 make build
 ```
 
-A default `leoxy/config.yaml` is created on first start in the working directory. See [docs/cli.md](docs/cli.md) and `example/config.yaml`.
+A default `leoxy/leoxy_config.yaml` is created on first start in the working directory. See [docs/cli.md](docs/cli.md) and `example/config.yaml`.
 
 ## Before opening a PR
 
