@@ -3,7 +3,7 @@
 ## Before you start
 
 - Bugs and features: use the issue forms. Blank issues are disabled.
-- Vulnerabilities: do not open an issue. See [SECURITY.md](SECURITY.md).
+- Vulnerabilities: do not open an issue. See [SECURITY.md](security.md).
 - For large changes, open a feature request first and agree on scope before coding.
 
 ## Repository layout
