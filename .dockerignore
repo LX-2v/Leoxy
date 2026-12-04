@@ -25,3 +25,5 @@ node_modules
 GEMINI.md
 roadmap.md
 cross-platform.md
+docs
+!docs/html
