@@ -17,7 +17,7 @@
 | `app/internal/file` | Config loading, validation, defaults |
 | `app/internal/common` | Client IP, request logger, metrics |
 | `tools` | Benchmark tool, separate Go module |
-| `docker/lx-2` | Dockerfile and Compose file |
+| `docker/stable` | Dockerfile and Compose file |
 | `script` | End-to-end and load test scripts, build and service files |
 | `example` | Sample `config.yaml` |
 | `docs` | CLI docs, security notes, static page |
@@ -66,8 +66,8 @@ GOOS=linux GOARCH=arm64 go build ./app/cli
 For image changes:
 
 ```sh
-docker compose -f docker/lx-2/docker-compose.yml config --quiet
-docker compose -f docker/lx-2/docker-compose.yml build
+docker compose -f docker/stable/docker-compose.yml config --quiet
+docker compose -f docker/stable/docker-compose.yml build
 ```
 
 For end-to-end behavior, `make test-e2e` uses `script/test/` (needs `python3` and `curl`). For performance-sensitive changes, compare before and after with the benchmark tool in [tools/README.md](tools/README.md).
